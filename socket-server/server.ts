@@ -25,6 +25,7 @@ type Session = {
   hostUid: string;
   revealed: boolean;
   participants: Participant[];
+  meetingLink?: string;
 };
 
 const sessions: Record<string, Session> = {};
@@ -106,8 +107,30 @@ io.on("connection", (socket) => {
 
     session.revealed = false;
     session.participants.forEach((p) => (p.vote = null));
+    
+    // Clear any stored meeting link when resetting the session
+    if (session.meetingLink) delete session.meetingLink;
 
     io.to(sessionId).emit("session-updated", session);
+    // Notify clients that the discussion link was cleared
+    io.to(sessionId).emit("discussion-link-cleared");
+  });
+
+  // DISCUSSION LINK SENT
+  socket.on("discussion-link-sent", ({ sessionId, meetingLink, message }) => {
+    console.log("Discussion link received from host for session:", sessionId);
+    const session = sessions[sessionId];
+    if (!session) {
+      console.log("Session not found:", sessionId);
+      return;
+    }
+    
+    // Store the meeting link in the session
+    session.meetingLink = meetingLink;
+    console.log("Broadcasting meeting link to session:", sessionId);
+    
+    // Broadcast to all participants in the session
+    io.to(sessionId).emit("discussion-link-sent", { meetingLink, message });
   });
 
   // DISCONNECT
